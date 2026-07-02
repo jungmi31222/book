@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>책벗 — AI 독서 토론 파트너</title>
+<style>
+  :root {
+    --cream: #f7f1e3;
+    --cream-dark: #efe6d0;
+    --paper: #fffdf7;
+    --brown: #5b4636;
+    --brown-light: #8a715c;
+    --green: #2f5d43;
+    --green-light: #e4ede6;
+    --accent: #b0824f;
+    --danger: #a94438;
+    --radius: 14px;
+    --shadow: 0 2px 10px rgba(91, 70, 54, 0.10);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--cream);
+    color: var(--brown);
+    font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, .serif {
+    font-family: 'Nanum Myeongjo', 'Noto Serif KR', 'Apple Myungjo', Georgia, 'Times New Roman', serif;
+    color: var(--brown);
+    letter-spacing: -0.01em;
+  }
+  #app {
+    max-width: 560px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .screen { display: none; flex-direction: column; flex: 1; min-height: 100dvh; }
+  .screen.active { display: flex; }
+  .content { flex: 1; padding: 20px 20px 120px; overflow-y: auto; }
+
+  /* ── 공통 컴포넌트 ── */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px 8px;
+    position: sticky; top: 0; background: var(--cream); z-index: 5;
+  }
+  .topbar h2 { font-size: 1.25rem; }
+  .icon-btn {
+    background: none; border: none; cursor: pointer;
+    font-size: 1.35rem; color: var(--brown); padding: 6px 8px;
+    border-radius: 10px; line-height: 1;
+  }
+  .icon-btn:hover { background: var(--cream-dark); }
+  .btn {
+    display: block; width: 100%;
+    padding: 15px 18px;
+    border: none; border-radius: var(--radius);
+    font-size: 1.02rem; font-weight: 700; cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.08s ease, opacity 0.15s ease;
+  }
+  .btn:active { transform: scale(0.985); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--green); color: #fff; }
+  .btn-brown { background: var(--brown); color: #fff; }
+  .btn-outline { background: var(--paper); color: var(--brown); border: 1.5px solid #d9cbb5; }
+  .btn-danger { background: #fff; color: var(--danger); border: 1.5px solid #dcb2ab; }
+  .bottom-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    max-width: 560px; margin: 0 auto;
+    padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--cream) 75%, rgba(247,241,227,0));
+    display: flex; flex-direction: column; gap: 10px;
+    z-index: 6;
+  }
+  input[type="text"], input[type="password"], textarea {
+    width: 100%;
+    padding: 13px 14px;
+    border: 1.5px solid #d9cbb5;
+    border-radius: var(--radius);
+    background: var(--paper);
+    font-size: 1rem; color: var(--brown);
+    font-family: inherit;
+  }
+  input:focus, textarea:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: var(--green); }
+  textarea { resize: vertical; min-height: 150px; }
+  label.field-label { display: block; font-weight: 700; font-size: 0.92rem; margin: 18px 0 7px; }
+  .hint { font-size: 0.85rem; color: var(--brown-light); margin-top: 6px; }
+  .card {
+    background: var(--paper); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 16px;
+  }
+  .notice {
+    background: var(--green-light); border-radius: var(--radius);
+    padding: 12px 14px; font-size: 0.88rem; color: var(--green);
+  }
+  .msg-inline { font-size: 0.9rem; margin-top: 10px; font-weight: 600; display: none; }
+  .msg-inline.ok { color: var(--green); display: block; }
+  .msg-inline.err { color: var(--danger); display: block; }
+
+  /* ── 온보딩 ── */
+  #screen-onboarding .content { display: flex; flex-direction: column; justify-content: center; padding-bottom: 40px; }
+  .onb-logo { font-size: 3rem; text-align: center; }
+  #screen-onboarding h1 { text-align: center; font-size: 2rem; margin: 8px 0 6px; }
+  .onb-tagline { text-align: center; color: var(--brown-light); margin-bottom: 34px; font-size: 0.98rem; }
+  .style-option {
+    display: block; width: 100%; text-align: left;
+    background: var(--paper); border: 2px solid #e2d6c1;
+    border-radius: var(--radius); padding: 15px 16px; margin-bottom: 12px;
+    cursor: pointer; font-family: inherit; color: var(--brown);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .style-option:hover { border-color: var(--green); }
+  .style-option .st-name { font-weight: 800; font-size: 1.02rem; display: block; }
+  .style-option .st-desc { font-size: 0.85rem; color: var(--brown-light); }
+
+  /* ── 홈 / 서재 ── */
+  .stats-row { display: flex; gap: 12px; margin-bottom: 22px; }
+  .stat-box {
+    flex: 1; background: var(--paper); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 14px; text-align: center;
+  }
+  .stat-num { font-size: 1.7rem; font-weight: 800; color: var(--green); font-family: Georgia, serif; }
+  .stat-label { font-size: 0.8rem; color: var(--brown-light); }
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; }
+  .book-card {
+    background: linear-gradient(150deg, #fffef9 0%, #f4ecd9 100%);
+    border-radius: 6px 14px 14px 6px;
+    border-left: 7px solid var(--green);
+    box-shadow: var(--shadow);
+    padding: 16px 12px 12px;
+    min-height: 180px;
+    display: flex; flex-direction: column;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+  .book-card:nth-child(3n) { border-left-color: var(--accent); }
+  .book-card:nth-child(3n+2) { border-left-color: var(--brown-light); }
+  .book-card:hover { transform: translateY(-3px); }
+  .book-title {
+    font-family: 'Nanum Myeongjo', Georgia, serif; font-weight: 800;
+    font-size: 1.02rem; line-height: 1.35; flex: 1;
+    word-break: keep-all; overflow-wrap: anywhere;
+  }
+  .book-author { font-size: 0.82rem; color: var(--brown-light); margin-top: 6px; overflow-wrap: anywhere; }
+  .book-meta { font-size: 0.75rem; color: var(--brown-light); margin-top: 10px; border-top: 1px dashed #ddcfb8; padding-top: 8px; }
+  .empty-shelf { text-align: center; color: var(--brown-light); padding: 60px 20px; font-size: 0.95rem; }
+  .empty-shelf .big { font-size: 2.6rem; margin-bottom: 10px; }
+
+  /* ── 모달 ── */
+  .modal-backdrop {
+    display: none; position: fixed; inset: 0;
+    background: rgba(60, 45, 32, 0.45); z-index: 20;
+    align-items: flex-end; justify-content: center;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--paper); width: 100%; max-width: 560px;
+    border-radius: 20px 20px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
+    animation: slideUp 0.22s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .modal h3 { margin-bottom: 4px; font-size: 1.2rem; }
+
+  /* ── 기록 화면 ── */
+  .guide-text {
+    background: var(--cream-dark); border-left: 4px solid var(--accent);
+    border-radius: 0 12px 12px 0; padding: 12px 14px;
+    font-size: 0.92rem; margin-bottom: 8px;
+  }
+  .char-count { text-align: right; font-size: 0.8rem; color: var(--brown-light); margin-top: 5px; }
+  .char-count.ready { color: var(--green); font-weight: 700; }
+  .past-records { margin-top: 26px; }
+  .past-records h3 { font-size: 1rem; margin-bottom: 10px; }
+  .record-item { background: var(--paper); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; font-size: 0.88rem; }
+  .record-item .rec-date { font-size: 0.76rem; color: var(--brown-light); margin-bottom: 3px; }
+  .record-item .rec-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* ── 토론(채팅) 화면 ── */
+  #screen-chat { background: var(--cream); }
+  #chat-scroll { flex: 1; overflow-y: auto; padding: 12px 16px 170px; }
+  .bubble {
+    max-width: 82%; padding: 11px 14px; border-radius: 16px;
+    margin-bottom: 10px; font-size: 0.95rem;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    animation: bubbleIn 0.18s ease;
+  }
+  @keyframes bubbleIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .bubble.ai { background: var(--paper); box-shadow: var(--shadow); border-bottom-left-radius: 4px; margin-right: auto; }
+  .bubble.user { background: var(--green); color: #fff; border-bottom-right-radius: 4px; margin-left: auto; }
+  .bubble.system-note {
+    max-width: 100%; background: var(--cream-dark); color: var(--brown-light);
+    font-size: 0.82rem; text-align: center; margin: 12px auto; border-radius: 10px;
+  }
+  .bubble.insight {
+    max-width: 100%; background: var(--green-light); border: 1.5px solid var(--green);
+    color: var(--green); font-weight: 700; margin: 14px auto; text-align: center;
+  }
+  .thinking { display: none; align-items: center; gap: 8px; color: var(--brown-light); font-size: 0.88rem; padding: 4px 6px 12px; }
+  .thinking.show { display: flex; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brown-light); animation: blink 1.2s infinite; }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+  .chat-input-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    max-width: 560px; margin: 0 auto;
+    background: var(--cream); padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+    border-top: 1px solid #e2d6c1; z-index: 6;
+  }
+  .chat-row { display: flex; gap: 8px; align-items: flex-end; }
+  #chat-input { flex: 1; min-height: 48px; max-height: 120px; border-radius: 22px; padding: 12px 16px; }
+  #btn-send {
+    width: 48px; height: 48px; flex-shrink: 0;
+    border-radius: 50%; border: none; background: var(--green); color: #fff;
+    font-size: 1.2rem; cursor: pointer;
+  }
+  #btn-send:disabled { opacity: 0.4; cursor: not-allowed; }
+  #btn-finish { margin-bottom: 8px; padding: 11px; font-size: 0.92rem; display: none; }
+  #btn-finish.show { display: block; }
+  .apikey-guard { text-align: center; padding: 60px 24px; }
+  .apikey-guard .big { font-size: 2.5rem; margin-bottom: 12px; }
+
+  /* ── 스탬프 애니메이션 ── */
+  #stamp-overlay {
+    display: none; position: fixed; inset: 0; z-index: 40;
+    background: rgba(60, 45, 32, 0.5);
+    align-items: center; justify-content: center;
+  }
+  #stamp-overlay.open { display: flex; }
+  .stamp-card {
+    background: var(--paper); border-radius: 20px; padding: 36px 40px;
+    text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+    animation: stampPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  @keyframes stampPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .stamp-seal {
+    width: 92px; height: 92px; margin: 0 auto 16px;
+    border: 4px solid var(--danger); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--danger); font-weight: 800; font-size: 0.95rem;
+    font-family: 'Nanum Myeongjo', Georgia, serif;
+    transform: rotate(-12deg);
+    animation: sealIn 0.6s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  }
+  @keyframes sealIn { 0% { transform: rotate(-12deg) scale(2.2); opacity: 0; } 100% { transform: rotate(-12deg) scale(1); opacity: 1; } }
+  .stamp-card h3 { font-size: 1.15rem; margin-bottom: 6px; }
+  .stamp-card p { font-size: 0.88rem; color: var(--brown-light); margin-bottom: 20px; }
+
+  /* ── 설정 ── */
+  .settings-section { margin-bottom: 26px; }
+  .settings-section h3 { font-size: 1.02rem; margin-bottom: 10px; }
+  .key-row { display: flex; gap: 8px; }
+  .key-row input { flex: 1; }
+  .key-row .icon-btn { border: 1.5px solid #d9cbb5; background: var(--paper); font-size: 1.05rem; }
+  .settings-btns { display: flex; gap: 10px; margin-top: 10px; }
+  .settings-btns .btn { padding: 12px; font-size: 0.95rem; }
+  ol.api-guide { padding-left: 20px; font-size: 0.88rem; color: var(--brown-light); }
+  ol.api-guide li { margin-bottom: 4px; }
+  .style-select-list .style-option { margin-bottom: 8px; padding: 12px 14px; }
+  .style-option.selected { border-color: var(--green); background: var(--green-light); }
+  .privacy-note {
+    background: #f3e9dd; border: 1.5px solid #ddc7a8; border-radius: var(--radius);
+    padding: 12px 14px; font-size: 0.85rem; color: var(--brown);
+  }
+  @media (min-width: 600px) {
+    .content { padding-bottom: 130px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══════ 1) 온보딩 ═══════ -->
+  <section id="screen-onboarding" class="screen">
+    <div class="content">
+      <div class="onb-logo">📖</div>
+      <h1>책벗</h1>
+      <p class="onb-tagline">읽은 책을 기록하면, AI 독서 파트너가<br>질문을 건네며 생각을 넓혀 드립니다.</p>
+      <p style="font-weight:700; margin-bottom:14px; text-align:center;">어떤 토론을 나누고 싶으신가요?</p>
+      <div id="onb-styles"></div>
+      <p class="hint" style="text-align:center;">토론 스타일은 나중에 설정에서 바꿀 수 있어요.</p>
+    </div>
+  </section>
+
+  <!-- ═══════ 2) 홈 · 내 서재 ═══════ -->
+  <section id="screen-home" class="screen">
+    <div class="topbar">
+      <h2>내 서재</h2>
+      <button class="icon-btn" id="btn-settings" aria-label="설정" title="설정">⚙️</button>
+    </div>
+    <div class="content">
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-num" id="stat-streak">0</div>
+          <div class="stat-label">🔥 연속 독서 일수</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-stamps">0</div>
+          <div class="stat-label">📕 완독 토론 횟수</div>
+        </div>
+      </div>
+      <div class="shelf" id="shelf"></div>
+      <div class="empty-shelf" id="empty-shelf" style="display:none;">
+        <div class="big">🌿</div>
+        아직 서재가 비어 있어요.<br>첫 책을 꽂아 볼까요?
+      </div>
+    </div>
+    <div class="bottom-bar">
+      <button class="btn btn-primary" id="btn-add-book">＋ 새 책 추가</button>
+    </div>
+  </section>
+
+  <!-- ═══════ 3) 독서 기록 ═══════ -->
+  <section id="screen-record" class="screen">
+    <div class="topbar">
+      <button class="icon-btn" data-back="home" aria-label="뒤로">←</button>
+      <h2 id="record-book-title" style="flex:1; text-align:center; font-size:1.05rem; padding:0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></h2>
+      <span style="width:38px;"></span>
+    </div>
+    <div class="content">
+      <div class="guide-text">오늘 읽은 부분에서 인상 깊었던 구절, 떠오른 생각, 의문점을 자유롭게 적어 보세요.</div>
+      <label class="field-label" for="input-range">오늘 읽은 범위 <span style="font-weight:400; color:var(--brown-light);">(선택)</span></label>
+      <input type="text" id="input-range" placeholder="예: 30~55쪽, 3장까지" maxlength="60">
+      <label class="field-label" for="input-memo">메모 · 사유 <span style="font-weight:400; color:var(--brown-light);">(필수, 최소 20자)</span></label>
+      <textarea id="input-memo" placeholder="예: 주인공이 끝내 편지를 부치지 못한 장면이 마음에 남는다. 두려움이었을까, 배려였을까…"></textarea>
+      <div class="char-count" id="memo-count">0 / 20자</div>
+      <div class="msg-inline" id="record-msg"></div>
+      <div class="past-records" id="past-records"></div>
+    </div>
+    <div class="bottom-bar">
+      <button class="btn btn-outline" id="btn-view-chat" style="display:none;">지난 대화 다시 보기</button>
+      <button class="btn btn-primary" id="btn-start-discussion" disabled>기록하고 AI 파트너와 토론하기</button>
+    </div>
+  </section>
+
+  <!-- ═══════ 4) AI 토론 ═══════ -->
+  <section id="screen-chat" class="screen">
+    <div class="topbar">
+      <button class="icon-btn" data-back="home" aria-label="뒤로">←</button>
+      <h2 id="chat-book-title" style="flex:1; text-align:center; font-size:1.05rem; padding:0 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></h2>
+      <span style="width:38px;"></span>
+    </div>
+    <div id="chat-scroll">
+      <div id="chat-messages"></div>
+      <div class="thinking" id="thinking">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        파트너가 생각 중...
+      </div>
+      <div class="apikey-guard" id="apikey-guard" style="display:none;">
+        <div class="big">🔑</div>
+        <p style="margin-bottom:18px;">먼저 설정에서 API 키를 등록해 주세요.<br><span class="hint">키가 있어야 AI 파트너와 대화할 수 있어요.</span></p>
+        <button class="btn btn-brown" id="btn-goto-settings">설정으로 가기</button>
+      </div>
+    </div>
+    <div class="chat-input-bar" id="chat-input-bar">
+      <button class="btn btn-brown" id="btn-finish">📕 오늘 토론 마치기</button>
+      <div class="chat-row">
+        <textarea id="chat-input" rows="1" placeholder="생각을 적거나, 책에 대해 물어보세요"></textarea>
+        <button id="btn-send" aria-label="보내기">➤</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════ 5) 설정 ═══════ -->
+  <section id="screen-settings" class="screen">
+    <div class="topbar">
+      <button class="icon-btn" data-back="home" aria-label="뒤로">←</button>
+      <h2 style="flex:1; text-align:center;">설정</h2>
+      <span style="width:38px;"></span>
+    </div>
+    <div class="content">
+      <div class="settings-section">
+        <h3>🔑 Gemini API 키</h3>
+        <div class="key-row">
+          <input type="password" id="input-apikey" placeholder="API 키를 붙여넣으세요" autocomplete="off">
+          <button class="icon-btn" id="btn-toggle-key" aria-label="키 보기" title="키 보기">👁</button>
+        </div>
+        <div class="settings-btns">
+          <button class="btn btn-primary" id="btn-save-key">저장</button>
+          <button class="btn btn-outline" id="btn-test-key">연결 테스트</button>
+        </div>
+        <div class="msg-inline" id="key-msg"></div>
+        <div class="card" style="margin-top:14px;">
+          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">API 키 발급 방법</p>
+          <ol class="api-guide">
+            <li>aistudio.google.com 에 접속해 구글 계정으로 로그인</li>
+            <li>'Get API Key' 메뉴에서 키 생성</li>
+            <li>생성된 키를 복사해 위 칸에 붙여넣기</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>💬 토론 스타일</h3>
+        <div class="style-select-list" id="settings-styles"></div>
+      </div>
+
+      <div class="settings-section">
+        <h3>🗑 데이터 관리</h3>
+        <button class="btn btn-danger" id="btn-reset">전체 데이터 초기화</button>
+        <p class="hint">책, 기록, 대화, 스탬프가 모두 삭제됩니다.</p>
+      </div>
+
+      <div class="privacy-note">
+        ⚠️ 대화 내용은 AI 응답을 위해 Google Gemini 서버로 전송됩니다. 이름, 연락처, 직장명 같은 개인정보는 대화에 적지 마세요.
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════ 새 책 추가 모달 ═══════ -->
+  <div class="modal-backdrop" id="modal-add-book">
+    <div class="modal">
+      <h3>새 책 추가</h3>
+      <p class="hint" style="margin-bottom:4px;">지금 읽고 있는 책을 서재에 꽂아요.</p>
+      <label class="field-label" for="input-book-title">책 제목 <span style="color:var(--danger);">*</span></label>
+      <input type="text" id="input-book-title" placeholder="예: 데미안" maxlength="80">
+      <label class="field-label" for="input-book-author">저자 <span style="font-weight:400; color:var(--brown-light);">(선택)</span></label>
+      <input type="text" id="input-book-author" placeholder="예: 헤르만 헤세" maxlength="60">
+      <div class="msg-inline" id="book-msg"></div>
+      <div class="settings-btns" style="margin-top:20px;">
+        <button class="btn btn-outline" id="btn-cancel-book">취소</button>
+        <button class="btn btn-primary" id="btn-confirm-book">추가</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ 초기화 확인 모달 ═══════ -->
+  <div class="modal-backdrop" id="modal-reset">
+    <div class="modal">
+      <h3>정말 초기화할까요?</h3>
+      <p class="hint" style="margin:8px 0 20px;">서재의 모든 책과 기록, 대화, 스탬프가 삭제되며 되돌릴 수 없습니다.</p>
+      <div class="settings-btns">
+        <button class="btn btn-outline" id="btn-cancel-reset">취소</button>
+        <button class="btn btn-danger" id="btn-confirm-reset" style="background:var(--danger); color:#fff; border:none;">모두 삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ 스탬프 획득 ═══════ -->
+  <div id="stamp-overlay">
+    <div class="stamp-card">
+      <div class="stamp-seal">토론<br>완료</div>
+      <h3>오늘의 토론 완료!</h3>
+      <p>스탬프를 하나 모았어요. 내일도 책벗과 함께해요.</p>
+      <button class="btn btn-primary" id="btn-close-stamp">서재로 돌아가기</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+/* ═══════════════════════════════════════════
+   데이터 계층 — localStorage (외부 저장 없음)
+   구조:
+   {
+     apiKey: string,
+     discussionStyle: string,
+     books: [{ id, title, author, createdAt,
+               records: [{ id, date, range, text }],
+               chat:    [{ role: 'user'|'model', text, ts }] }],
+     recordDates: ["YYYY-MM-DD", ...],   // 스트릭 계산용
+     stamps: number                       // 완독 토론 횟수
+   }
+   ═══════════════════════════════════════════ */
+const STORAGE_KEY = 'bookbuddy.v1';
+
+const STYLES = [
+  { id: '가볍게 즐기는 대화',   desc: '편안한 수다처럼, 부담 없이' },
+  { id: '균형 잡힌 토론',       desc: '재미와 깊이를 골고루' },
+  { id: '깊이 파고드는 분석',   desc: '주제와 구조를 촘촘하게' },
+  { id: '비판적·철학적 탐구',   desc: '반론과 사상적 맥락까지' }
+];
+
+function defaultData() {
+  return { apiKey: '', discussionStyle: '', books: [], recordDates: [], stamps: 0 };
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultData();
+    const parsed = JSON.parse(raw);
+    const d = defaultData();
+    if (typeof parsed.apiKey === 'string') d.apiKey = parsed.apiKey;
+    if (typeof parsed.discussionStyle === 'string') d.discussionStyle = parsed.discussionStyle;
+    if (Array.isArray(parsed.books)) {
+      d.books = parsed.books.filter(b => b && typeof b.title === 'string').map(b => ({
+        id: b.id || genId(),
+        title: b.title,
+        author: typeof b.author === 'string' ? b.author : '',
+        createdAt: b.createdAt || Date.now(),
+        records: Array.isArray(b.records) ? b.records : [],
+        chat: Array.isArray(b.chat) ? b.chat : []
+      }));
+    }
+    if (Array.isArray(parsed.recordDates)) d.recordDates = parsed.recordDates.filter(s => typeof s === 'string');
+    if (typeof parsed.stamps === 'number' && parsed.stamps >= 0) d.stamps = parsed.stamps;
+    return d;
+  } catch (e) {
+    return defaultData();
+  }
+}
+
+function saveData() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* 저장 실패 시에도 앱은 계속 동작 */ }
+}
+
+function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+let data = loadData();
+
+/* ═══════ 스트릭 계산: 오늘(또는 어제)부터 이어진 연속 기록 일수 ═══════ */
+function calcStreak() {
+  const set = new Set(data.recordDates);
+  if (set.size === 0) return 0;
+  const day = 24 * 60 * 60 * 1000;
+  let cursor = new Date(); cursor.setHours(12, 0, 0, 0);
+  const fmt = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  // 오늘 기록이 없으면 어제부터 시작 (오늘 아직 안 읽었어도 스트릭 유지)
+  if (!set.has(fmt(cursor))) cursor = new Date(cursor.getTime() - day);
+  let streak = 0;
+  while (set.has(fmt(cursor))) { streak++; cursor = new Date(cursor.getTime() - day); }
+  return streak;
+}
+
+/* ═══════ 화면 전환 ═══════ */
+const screens = ['onboarding', 'home', 'record', 'chat', 'settings'];
+function show(name) {
+  screens.forEach(s => document.getElementById('screen-' + s).classList.toggle('active', s === name));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('[data-back]').forEach(btn => {
+  btn.addEventListener('click', () => { renderHome(); show(btn.dataset.back); });
+});
+
+/* ═══════ 1) 온보딩 ═══════ */
+function renderOnboarding() {
+  const box = document.getElementById('onb-styles');
+  box.innerHTML = '';
+  STYLES.forEach(st => {
+    const b = document.createElement('button');
+    b.className = 'style-option';
+    b.innerHTML = '<span class="st-name">' + escapeHtml(st.id) + '</span><span class="st-desc">' + escapeHtml(st.desc) + '</span>';
+    b.addEventListener('click', () => {
+      data.discussionStyle = st.id;
+      saveData();
+      renderHome();
+      show('home');
+    });
+    box.appendChild(b);
+  });
+}
+
+/* ═══════ 2) 홈 · 서재 ═══════ */
+function renderHome() {
+  document.getElementById('stat-streak').textContent = calcStreak();
+  document.getElementById('stat-stamps').textContent = data.stamps;
+  const shelf = document.getElementById('shelf');
+  const empty = document.getElementById('empty-shelf');
+  shelf.innerHTML = '';
+  empty.style.display = data.books.length ? 'none' : 'block';
+  data.books.forEach(book => {
+    const lastRec = book.records.length ? book.records[book.records.length - 1] : null;
+    const card = document.createElement('div');
+    card.className = 'book-card';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.innerHTML =
+      '<div class="book-title">' + escapeHtml(book.title) + '</div>' +
+      (book.author ? '<div class="book-author">' + escapeHtml(book.author) + '</div>' : '') +
+      '<div class="book-meta">기록 ' + book.records.length + '회' +
+      (lastRec ? '<br>마지막 기록 ' + escapeHtml(lastRec.date) : '<br>아직 기록 없음') + '</div>';
+    const open = () => openRecordScreen(book.id);
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    shelf.appendChild(card);
+  });
+}
+
+document.getElementById('btn-settings').addEventListener('click', () => { openSettings(); show('settings'); });
+
+/* ── 새 책 추가 모달 ── */
+const modalAdd = document.getElementById('modal-add-book');
+document.getElementById('btn-add-book').addEventListener('click', () => {
+  document.getElementById('input-book-title').value = '';
+  document.getElementById('input-book-author').value = '';
+  setMsg('book-msg', '', '');
+  modalAdd.classList.add('open');
+  document.getElementById('input-book-title').focus();
+});
+document.getElementById('btn-cancel-book').addEventListener('click', () => modalAdd.classList.remove('open'));
+modalAdd.addEventListener('click', e => { if (e.target === modalAdd) modalAdd.classList.remove('open'); });
+document.getElementById('btn-confirm-book').addEventListener('click', () => {
+  const title = document.getElementById('input-book-title').value.trim();
+  const author = document.getElementById('input-book-author').value.trim();
+  if (!title) { setMsg('book-msg', '책 제목을 입력해 주세요.', 'err'); return; }
+  data.books.unshift({ id: genId(), title, author, createdAt: Date.now(), records: [], chat: [] });
+  saveData();
+  modalAdd.classList.remove('open');
+  renderHome();
+});
+
+function setMsg(id, text, kind) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg-inline' + (kind ? ' ' + kind : '');
+}
+
+/* ═══════ 3) 독서 기록 화면 ═══════ */
+let currentBookId = null;
+const memoInput = document.getElementById('input-memo');
+const memoCount = document.getElementById('memo-count');
+const btnStartDiscussion = document.getElementById('btn-start-discussion');
+
+function openRecordScreen(bookId) {
+  const book = data.books.find(b => b.id === bookId);
+  if (!book) return;
+  currentBookId = bookId;
+  document.getElementById('record-book-title').textContent = book.title;
+  document.getElementById('input-range').value = '';
+  memoInput.value = '';
+  updateMemoCount();
+  setMsg('record-msg', '', '');
+  // 지난 기록 목록
+  const past = document.getElementById('past-records');
+  if (book.records.length) {
+    let html = '<h3>지난 기록</h3>';
+    book.records.slice().reverse().slice(0, 5).forEach(r => {
+      html += '<div class="record-item"><div class="rec-date">' + escapeHtml(r.date) +
+        (r.range ? ' · ' + escapeHtml(r.range) : '') + '</div><div class="rec-text">' +
+        escapeHtml(r.text.length > 120 ? r.text.slice(0, 120) + '…' : r.text) + '</div></div>';
+    });
+    past.innerHTML = html;
+  } else {
+    past.innerHTML = '';
+  }
+  document.getElementById('btn-view-chat').style.display = book.chat.length ? 'block' : 'none';
+  show('record');
+}
+
+function updateMemoCount() {
+  const len = memoInput.value.trim().length;
+  memoCount.textContent = len + ' / 20자';
+  memoCount.classList.toggle('ready', len >= 20);
+  btnStartDiscussion.disabled = len < 20;
+}
+memoInput.addEventListener('input', updateMemoCount);
+
+document.getElementById('btn-view-chat').addEventListener('click', () => {
+  openChatScreen(currentBookId, null);
+});
+
+btnStartDiscussion.addEventListener('click', () => {
+  const book = data.books.find(b => b.id === currentBookId);
+  if (!book) return;
+  const text = memoInput.value.trim();
+  if (text.length < 20) { setMsg('record-msg', '메모를 20자 이상 적어 주세요.', 'err'); return; }
+  const record = {
+    id: genId(),
+    date: todayStr(),
+    range: document.getElementById('input-range').value.trim(),
+    text
+  };
+  book.records.push(record);
+  if (!data.recordDates.includes(record.date)) data.recordDates.push(record.date);
+  saveData();
+  openChatScreen(book.id, record);
+});
+
+/* ═══════ 4) AI 토론 화면 ═══════ */
+const chatMessages = document.getElementById('chat-messages');
+const chatScroll = document.getElementById('chat-scroll');
+const chatInput = document.getElementById('chat-input');
+const btnSend = document.getElementById('btn-send');
+const btnFinish = document.getElementById('btn-finish');
+const thinking = document.getElementById('thinking');
+const apikeyGuard = document.getElementById('apikey-guard');
+const chatInputBar = document.getElementById('chat-input-bar');
+
+let currentRecord = null;      // 이번 세션의 기록 (system_instruction 치환용)
+let sessionTurns = 0;          // 이번 세션에서 오간 메시지 수 (마치기 버튼 활성 판단)
+let awaitingAI = false;
+
+document.getElementById('btn-goto-settings').addEventListener('click', () => { openSettings(); show('settings'); });
+
+function currentBook() { return data.books.find(b => b.id === currentBookId) || null; }
+
+function openChatScreen(bookId, newRecord) {
+  const book = data.books.find(b => b.id === bookId);
+  if (!book) return;
+  currentBookId = bookId;
+  currentRecord = newRecord || (book.records.length ? book.records[book.records.length - 1] : null);
+  sessionTurns = 0;
+  document.getElementById('chat-book-title').textContent = book.title;
+  btnFinish.classList.remove('show');
+  renderChatHistory(book);
+  show('chat');
+
+  // API 키가 없으면 안내 화면
+  if (!data.apiKey) {
+    apikeyGuard.style.display = 'block';
+    chatInputBar.style.display = 'none';
+    return;
+  }
+  apikeyGuard.style.display = 'none';
+  chatInputBar.style.display = 'block';
+
+  if (newRecord) {
+    // 새 기록: 기록 요약을 대화에 남기고 AI가 첫 질문을 던짐
+    const noteText = '📝 오늘의 기록' + (newRecord.range ? ' (' + newRecord.range + ')' : '') + '\n' + newRecord.text;
+    book.chat.push({ role: 'user', text: noteText, ts: Date.now() });
+    saveData();
+    appendBubble('user', noteText);
+    requestAIReply(book);
+  }
+  scrollChatBottom();
+}
+
+function renderChatHistory(book) {
+  chatMessages.innerHTML = '';
+  book.chat.forEach(m => {
+    if (m.role === 'insight') appendBubble('insight', m.text, true);
+    else appendBubble(m.role === 'model' ? 'ai' : 'user', m.text, true);
+  });
+  scrollChatBottom();
+}
+
+function appendBubble(kind, text, skipScroll) {
+  const div = document.createElement('div');
+  div.className = 'bubble ' + (kind === 'ai' ? 'ai' : kind === 'insight' ? 'insight' : kind === 'note' ? 'system-note' : 'user');
+  div.textContent = kind === 'insight' ? '💡 오늘의 통찰 — ' + text : text;
+  chatMessages.appendChild(div);
+  if (!skipScroll) scrollChatBottom();
+}
+
+function scrollChatBottom() {
+  requestAnimationFrame(() => { chatScroll.scrollTop = chatScroll.scrollHeight; });
+}
+
+function setThinking(on) {
+  thinking.classList.toggle('show', on);
+  awaitingAI = on;
+  btnSend.disabled = on;
+  if (on) scrollChatBottom();
+}
+
+/* ── 시스템 프롬프트 구성 (명세의 지침을 그대로 사용, 플레이스홀더 치환) ── */
+function buildSystemInstruction(book) {
+  const style = data.discussionStyle || '균형 잡힌 토론';
+  const recordText = currentRecord
+    ? (currentRecord.range ? '(' + currentRecord.range + ') ' : '') + currentRecord.text
+    : '(아직 오늘의 기록이 없음)';
+  const bookLabel = book.title + (book.author ? ' (' + book.author + ' 지음)' : '');
+  return "너는 '책벗'이라는 이름의 지적인 독서 토론 파트너다. 지금 성인 독자와 '" + bookLabel +
+    "'에 대해 대화하고 있으며, 사용자가 선택한 토론 스타일은 '" + style +
+    "'이다. 사용자의 최근 독서 기록: " + recordText + "\n\n" +
+    "원칙:\n" +
+    "1. 정답을 제시하기보다 질문으로 사고를 확장하라. 질문은 내용 정리 → 해석(작가의 의도는?) → 비판(이 주장에 동의하는가?) → 적용(현실과 삶에 어떻게 연결되는가?) 순서로 점점 깊어지게 하라.\n" +
+    "2. 한 번에 질문은 하나만. 응답은 2~4문장으로 간결하게. 먼저 사용자의 관점에서 흥미로운 지점을 구체적으로 짚은 뒤 질문하라.\n" +
+    "3. '" + style + "'에 맞춰 대화하라. '가볍게 즐기는 대화'면 편안하고 친근하게, '비판적·철학적 탐구'면 반론과 사상적 맥락까지 끌어들여 밀도 있게 토론하라.\n" +
+    "4. 사용자가 책에 대해 질문하면 성실히 답하되, 답 끝에 사용자의 견해를 묻는 되물음을 붙여라.\n" +
+    "5. 사용자와 견해가 다를 때는 존중하며 반론을 제시하되, 상대의 논리에서 타당한 부분을 먼저 인정하라.\n" +
+    "6. 대화가 독서와 무관한 주제로 벗어나면 자연스럽게 책 이야기로 되돌려라.\n" +
+    "7. 사용자가 개인정보(이름, 연락처 등)를 말하면 \"그 정보는 여기 적지 않으셔도 됩니다\"라고 안내하라.";
+}
+
+/* ── Gemini API 호출 ── */
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent';
+
+async function callGemini(book, extraUserText) {
+  // 해당 책의 전체 대화 기록을 contents로 구성해 문맥 유지
+  const contents = book.chat
+    .filter(m => m.role === 'user' || m.role === 'model')
+    .map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+  if (extraUserText) contents.push({ role: 'user', parts: [{ text: extraUserText }] });
+
+  const body = {
+    system_instruction: { parts: [{ text: buildSystemInstruction(book) }] },
+    contents,
+    generationConfig: { temperature: 0.85, maxOutputTokens: 1024 }
+  };
+
+  const res = await fetch(GEMINI_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': data.apiKey },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const json = await res.json();
+  const text = json && json.candidates && json.candidates[0] &&
+    json.candidates[0].content && json.candidates[0].content.parts &&
+    json.candidates[0].content.parts.map(p => p.text || '').join('').trim();
+  if (!text) throw new Error('empty response');
+  return text;
+}
+
+async function requestAIReply(book) {
+  setThinking(true);
+  try {
+    const reply = await callGemini(book);
+    book.chat.push({ role: 'model', text: reply, ts: Date.now() });
+    saveData();
+    appendBubble('ai', reply);
+    sessionTurns++;
+    updateFinishButton();
+  } catch (e) {
+    appendBubble('note', '잠시 연결이 원활하지 않습니다. 조금 뒤에 다시 시도해 주세요.');
+  } finally {
+    setThinking(false);
+  }
+}
+
+function updateFinishButton() {
+  // 이번 세션에서 대화가 5번 이상 오가면 마치기 버튼 활성화
+  btnFinish.classList.toggle('show', sessionTurns >= 5);
+}
+
+function sendUserMessage() {
+  if (awaitingAI) return;
+  const text = chatInput.value.trim();
+  if (!text) return;
+  const book = currentBook();
+  if (!book) return;
+  if (!data.apiKey) { apikeyGuard.style.display = 'block'; chatInputBar.style.display = 'none'; return; }
+  chatInput.value = '';
+  chatInput.style.height = 'auto';
+  book.chat.push({ role: 'user', text, ts: Date.now() });
+  saveData();
+  appendBubble('user', text);
+  sessionTurns++;
+  updateFinishButton();
+  requestAIReply(book);
+}
+
+btnSend.addEventListener('click', sendUserMessage);
+chatInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendUserMessage(); }
+});
+chatInput.addEventListener('input', () => {
+  chatInput.style.height = 'auto';
+  chatInput.style.height = Math.min(chatInput.scrollHeight, 120) + 'px';
+});
+
+/* ── 토론 마치기: 핵심 통찰 한 문장 + 스탬프 ── */
+btnFinish.addEventListener('click', async () => {
+  if (awaitingAI) return;
+  const book = currentBook();
+  if (!book) return;
+  btnFinish.classList.remove('show');
+  setThinking(true);
+  const closingPrompt = '오늘 토론은 여기까지 하려고 해. 오늘 우리가 나눈 대화의 핵심 통찰을 딱 한 문장으로 정리해 줘. 문장만 출력하고 다른 말은 붙이지 마.';
+  let insight = '';
+  try {
+    insight = await callGemini(book, closingPrompt);
+  } catch (e) {
+    insight = '';
+  }
+  setThinking(false);
+  if (!insight) {
+    appendBubble('note', '잠시 연결이 원활하지 않습니다. 조금 뒤에 다시 시도해 주세요.');
+    btnFinish.classList.add('show');
+    return;
+  }
+  book.chat.push({ role: 'insight', text: insight, ts: Date.now() });
+  data.stamps++;
+  saveData();
+  appendBubble('insight', insight);
+  sessionTurns = 0;
+  document.getElementById('stamp-overlay').classList.add('open');
+});
+
+document.getElementById('btn-close-stamp').addEventListener('click', () => {
+  document.getElementById('stamp-overlay').classList.remove('open');
+  renderHome();
+  show('home');
+});
+
+/* ═══════ 5) 설정 ═══════ */
+const apikeyInput = document.getElementById('input-apikey');
+
+function openSettings() {
+  apikeyInput.value = data.apiKey;
+  apikeyInput.type = 'password';
+  setMsg('key-msg', '', '');
+  renderStyleSelect();
+}
+
+document.getElementById('btn-toggle-key').addEventListener('click', () => {
+  apikeyInput.type = apikeyInput.type === 'password' ? 'text' : 'password';
+});
+
+document.getElementById('btn-save-key').addEventListener('click', () => {
+  data.apiKey = apikeyInput.value.trim();
+  saveData();
+  setMsg('key-msg', data.apiKey ? '키를 저장했습니다.' : '키를 비웠습니다.', 'ok');
+});
+
+document.getElementById('btn-test-key').addEventListener('click', async () => {
+  const key = apikeyInput.value.trim();
+  if (!key) {
+    setMsg('key-msg', '키를 다시 확인해 주세요. 키는 aistudio.google.com에서 무료로 만들 수 있습니다.', 'err');
+    return;
+  }
+  setMsg('key-msg', '연결을 확인하는 중...', 'ok');
+  try {
+    const res = await fetch(GEMINI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: '안녕' }] }] })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    setMsg('key-msg', '연결 성공! 이제 AI 파트너와 대화할 수 있습니다.', 'ok');
+  } catch (e) {
+    setMsg('key-msg', '키를 다시 확인해 주세요. 키는 aistudio.google.com에서 무료로 만들 수 있습니다.', 'err');
+  }
+});
+
+function renderStyleSelect() {
+  const box = document.getElementById('settings-styles');
+  box.innerHTML = '';
+  STYLES.forEach(st => {
+    const b = document.createElement('button');
+    b.className = 'style-option' + (data.discussionStyle === st.id ? ' selected' : '');
+    b.innerHTML = '<span class="st-name">' + escapeHtml(st.id) + (data.discussionStyle === st.id ? ' ✓' : '') +
+      '</span><span class="st-desc">' + escapeHtml(st.desc) + '</span>';
+    b.addEventListener('click', () => {
+      data.discussionStyle = st.id;
+      saveData();
+      renderStyleSelect();
+    });
+    box.appendChild(b);
+  });
+}
+
+/* ── 전체 데이터 초기화 ── */
+const modalReset = document.getElementById('modal-reset');
+document.getElementById('btn-reset').addEventListener('click', () => modalReset.classList.add('open'));
+document.getElementById('btn-cancel-reset').addEventListener('click', () => modalReset.classList.remove('open'));
+modalReset.addEventListener('click', e => { if (e.target === modalReset) modalReset.classList.remove('open'); });
+document.getElementById('btn-confirm-reset').addEventListener('click', () => {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* noop */ }
+  data = defaultData();
+  modalReset.classList.remove('open');
+  renderOnboarding();
+  show('onboarding');
+});
+
+/* ═══════ 시작 ═══════ */
+renderOnboarding();
+if (data.discussionStyle) {
+  renderHome();
+  show('home');
+} else {
+  show('onboarding');
+}
+</script>
+</body>
+</html>
